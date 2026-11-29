@@ -4,8 +4,8 @@ class AppConstants {
 
   static const String appName = 'CashFlow';
   static const String appTagline = 'Simple, reliable digital cashbook';
-  static const String appVersion = '2.0.0';
-  static const int appBuildNumber = 2;
+  static const String appVersion = '2.1.0';
+  static const int appBuildNumber = 3;
   static const String defaultAccountId = 'acc_default';
   static const String defaultAccountName = 'Personal Cashbook';
   static const String defaultCurrencyCode = 'INR';

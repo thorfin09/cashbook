@@ -59,7 +59,7 @@ void main() {
     final expiredDate = DateTime.now().subtract(const Duration(days: 31));
     SharedPreferences.setMockInitialValues({
       AppConstants.prefPrivacyAcceptedVersion: '2.0',
-      AppConstants.prefUpdateAvailableVersion: '2.1.0',
+      AppConstants.prefUpdateAvailableVersion: '9.9.9',
       AppConstants.prefUpdateFirstSeenAt: expiredDate.toIso8601String(),
     });
     final prefs = await SharedPreferences.getInstance();

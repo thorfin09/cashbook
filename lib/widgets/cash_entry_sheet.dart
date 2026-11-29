@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -8,12 +9,10 @@ import '../core/constants/default_categories.dart';
 import '../core/utils/currency_formatter.dart';
 import '../core/utils/date_formatter.dart';
 import '../core/utils/haptics.dart';
-import '../core/utils/math_expression_evaluator.dart';
 import '../models/category_model.dart';
 import '../models/transaction_model.dart';
 import '../themes/app_colors.dart';
 import '../themes/theme_provider.dart';
-import 'calculator_keypad.dart';
 
 Future<bool> showCashEntrySheet({
   required BuildContext context,
@@ -50,15 +49,13 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _notesController = TextEditingController();
-  final _descriptionFocusNode = FocusNode();
-  final _notesFocusNode = FocusNode();
+  final _amountFocusNode = FocusNode();
 
   late TransactionType _type;
   String? _selectedCategoryId;
   late DateTime _selectedDateTime;
   late PaymentMethod _paymentMethod;
   bool _showNotesField = false;
-  bool _showCalculator = true;
   bool _isSaving = false;
   bool _savedSuccess = false;
   String? _continueToast;
@@ -84,23 +81,15 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
       );
       _descriptionController.text = existing.description;
       _descriptionQuery = existing.description;
-      _showCalculator = false;
       if (existing.notes != null && existing.notes!.trim().isNotEmpty) {
         _notesController.text = existing.notes!;
         _showNotesField = true;
       }
+    } else {
+      Future<void>.delayed(const Duration(milliseconds: 220), () {
+        if (mounted) _amountFocusNode.requestFocus();
+      });
     }
-
-    _descriptionFocusNode.addListener(() {
-      if (_descriptionFocusNode.hasFocus && _showCalculator) {
-        setState(() => _showCalculator = false);
-      }
-    });
-    _notesFocusNode.addListener(() {
-      if (_notesFocusNode.hasFocus && _showCalculator) {
-        setState(() => _showCalculator = false);
-      }
-    });
   }
 
   @override
@@ -108,8 +97,7 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
     _amountController.dispose();
     _descriptionController.dispose();
     _notesController.dispose();
-    _descriptionFocusNode.dispose();
-    _notesFocusNode.dispose();
+    _amountFocusNode.dispose();
     super.dispose();
   }
 
@@ -160,7 +148,7 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
   }) async {
     if (_isSaving || _savedSuccess) return;
 
-    final parsedMinorUnits = MathExpressionEvaluator.evaluateToMinorUnits(
+    final parsedMinorUnits = CurrencyFormatter.parseToMinorUnits(
       _amountController.text,
       currency,
     );
@@ -169,8 +157,8 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
       AppHaptics.light();
       setState(() {
         _amountError = 'Enter a valid amount greater than 0';
-        _showCalculator = true;
       });
+      _amountFocusNode.requestFocus();
       return;
     }
 
@@ -230,10 +218,9 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
           _descriptionQuery = '';
           _selectedCategoryId = null;
           _showNotesField = false;
-          _showCalculator = true;
           _continueToast = 'Saved $formattedAmt · Ready for next entry';
         });
-        FocusScope.of(context).unfocus();
+        _amountFocusNode.requestFocus();
         Future<void>.delayed(const Duration(seconds: 2), () {
           if (mounted && _continueToast != null) {
             setState(() => _continueToast = null);
@@ -461,147 +448,95 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
               ),
             ],
             const SizedBox(height: 14),
-            GestureDetector(
-              onTap: () {
-                FocusScope.of(context).unfocus();
-                if (!_showCalculator) {
-                  AppHaptics.selection();
-                  setState(() => _showCalculator = true);
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 14,
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 14,
+              ),
+              decoration: BoxDecoration(
+                color: accentSurface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _amountError != null
+                      ? colors.cashOut
+                      : (isCashIn
+                          ? colors.cashInBorder
+                          : colors.cashOutBorder),
+                  width: 1.5,
                 ),
-                decoration: BoxDecoration(
-                  color: accentSurface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: _amountError != null
-                        ? colors.cashOut
-                        : (isCashIn
-                            ? colors.cashInBorder
-                            : colors.cashOutBorder),
-                    width: 1.5,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'AMOUNT',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: accentColor,
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'AMOUNT',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.8,
-                            color: accentColor,
-                          ),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        currency.symbol,
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: accentColor,
                         ),
-                        const Spacer(),
-                        GestureDetector(
-                          onTap: () {
-                            AppHaptics.selection();
-                            FocusScope.of(context).unfocus();
-                            setState(() => _showCalculator = !_showCalculator);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: accentColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.calculator,
-                                  size: 12,
-                                  color: accentColor,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  _showCalculator ? 'Hide Calc' : 'Calculator',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: accentColor,
-                                  ),
-                                ),
-                              ],
-                            ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _amountController,
+                          focusNode: _amountFocusNode,
+                          keyboardType: TextInputType.numberWithOptions(
+                            decimal: currency.decimalDigits > 0,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          currency.symbol,
+                          inputFormatters: [
+                            _DecimalInputFormatter(
+                              decimalDigits: currency.decimalDigits,
+                            ),
+                          ],
                           style: TextStyle(
-                            fontSize: 30,
+                            fontSize: 36,
                             fontWeight: FontWeight.w700,
                             color: accentColor,
+                            letterSpacing: -0.8,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _amountController,
-                            readOnly: _showCalculator,
-                            showCursor: true,
-                            onTap: () {
-                              if (!_showCalculator) {
-                                FocusScope.of(context).unfocus();
-                                setState(() => _showCalculator = true);
-                              }
-                            },
-                            keyboardType: TextInputType.numberWithOptions(
-                              decimal: currency.decimalDigits > 0,
-                            ),
-                            style: TextStyle(
-                              fontSize: 32,
+                          decoration: InputDecoration(
+                            hintText:
+                                currency.decimalDigits > 0 ? '0.00' : '0',
+                            hintStyle: TextStyle(
+                              fontSize: 36,
                               fontWeight: FontWeight.w700,
-                              color: accentColor,
-                              letterSpacing: -0.8,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                              color: accentColor.withValues(alpha: 0.35),
                             ),
-                            decoration: InputDecoration(
-                              hintText:
-                                  currency.decimalDigits > 0 ? '0.00' : '0',
-                              hintStyle: TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w700,
-                                color: accentColor.withValues(alpha: 0.35),
-                              ),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              filled: false,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            onChanged: (_) {
-                              if (_amountError != null) {
-                                setState(() => _amountError = null);
-                              }
-                            },
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
                           ),
+                          onChanged: (_) {
+                            if (_amountError != null) {
+                              setState(() => _amountError = null);
+                            }
+                          },
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             if (_amountError != null) ...[
@@ -615,32 +550,9 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
                 ),
               ),
             ],
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              child: _showCalculator
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: CalculatorKeypad(
-                        controller: _amountController,
-                        currency: currency,
-                        accentColor: accentColor,
-                        onChanged: () {
-                          setState(() {
-                            _amountError = null;
-                          });
-                        },
-                        onDone: () {
-                          setState(() => _showCalculator = false);
-                        },
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
             const SizedBox(height: 14),
             TextField(
               controller: _descriptionController,
-              focusNode: _descriptionFocusNode,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               onChanged: (val) {
@@ -905,7 +817,6 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
               const SizedBox(height: 12),
               TextField(
                 controller: _notesController,
-                focusNode: _notesFocusNode,
                 textCapitalization: TextCapitalization.sentences,
                 maxLines: 2,
                 decoration: const InputDecoration(
@@ -1047,3 +958,25 @@ class _CashEntrySheetState extends ConsumerState<_CashEntrySheet> {
 final categoriesStreamProviderOrFallback = Provider<List<CashCategory>>((ref) {
   return ref.watch(allCategoriesProvider).value ?? const [];
 });
+
+class _DecimalInputFormatter extends TextInputFormatter {
+  _DecimalInputFormatter({required this.decimalDigits});
+
+  final int decimalDigits;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final text = newValue.text;
+    if (text.isEmpty) return newValue;
+
+    if (decimalDigits == 0) {
+      return RegExp(r'^\d+$').hasMatch(text) ? newValue : oldValue;
+    }
+
+    final pattern = RegExp('^\\d*\\.?\\d{0,$decimalDigits}\$');
+    return pattern.hasMatch(text) ? newValue : oldValue;
+  }
+}

@@ -41,18 +41,13 @@ void main() {
       expect(find.text('CASH IN'), findsOneWidget);
       expect(find.text('CASH OUT'), findsOneWidget);
 
-      // Open Cash Out sheet and verify Calculator + Save & Continue + Other Expenses
+      // Open Cash Out sheet and verify Save & Continue + Other Expenses default
       await tester.tap(find.text('CASH OUT'));
       await tester.pumpAndSettle();
 
       expect(find.text('Save & Continue'), findsOneWidget);
       expect(find.text('Save Transaction'), findsOneWidget);
       expect(find.text('Other Expenses'), findsOneWidget);
-
-      // Verify calculator keypad buttons exist
-      expect(find.text('+'), findsOneWidget);
-      expect(find.text('×'), findsOneWidget);
-      expect(find.text('÷'), findsOneWidget);
 
       await db.close();
     },

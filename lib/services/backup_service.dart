@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -92,10 +93,24 @@ class BackupDataPayload {
   }
 }
 
+class BackupSaveResult {
+  const BackupSaveResult({
+    required this.localFile,
+    this.downloadsLocation,
+  });
+
+  final File localFile;
+  final String? downloadsLocation;
+}
+
 class BackupService {
   BackupService(this._db);
 
   final AppDatabase _db;
+
+  static const MethodChannel _storageChannel = MethodChannel(
+    'com.cashflow.app/storage',
+  );
 
   Future<String> buildBackupJson({
     required UserPreferencesModel preferences,
@@ -112,6 +127,63 @@ class BackupService {
       accounts: accounts,
     );
     return const JsonEncoder.withIndent('  ').convert(payload.toJson());
+  }
+
+  Future<BackupSaveResult> writeBackupToDeviceAndDownloads({
+    required UserPreferencesModel preferences,
+    required List<CashCategory> categories,
+    required List<CashTransaction> transactions,
+    List<CashAccount> accounts = const [],
+  }) async {
+    final jsonString = await buildBackupJson(
+      preferences: preferences,
+      categories: categories,
+      transactions: transactions,
+      accounts: accounts,
+    );
+    final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final fileName = 'cashflow_backup_$timestamp.json';
+
+    final dir = await getApplicationDocumentsDirectory();
+    final backupDir = Directory(p.join(dir.path, 'backups'));
+    if (!await backupDir.exists()) {
+      await backupDir.create(recursive: true);
+    }
+    final localFile = await File(
+      p.join(backupDir.path, fileName),
+    ).writeAsString(jsonString);
+
+    String? downloadsLocation;
+    try {
+      downloadsLocation = await _storageChannel.invokeMethod<String>(
+        'saveToDownloadsCashFlow',
+        {
+          'fileName': fileName,
+          'content': jsonString,
+          'mimeType': 'application/json',
+        },
+      );
+    } catch (_) {
+      // Fallback: also attempt direct Downloads/CashFlow folder on desktop/legacy Android.
+      try {
+        final extDir = await getDownloadsDirectory();
+        if (extDir != null) {
+          final cfDir = Directory(p.join(extDir.path, 'CashFlow'));
+          if (!await cfDir.exists()) {
+            await cfDir.create(recursive: true);
+          }
+          final copy = await File(
+            p.join(cfDir.path, fileName),
+          ).writeAsString(jsonString);
+          downloadsLocation = copy.path;
+        }
+      } catch (_) {}
+    }
+
+    return BackupSaveResult(
+      localFile: localFile,
+      downloadsLocation: downloadsLocation,
+    );
   }
 
   Future<File> writeLocalBackupFile({

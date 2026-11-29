@@ -40,8 +40,28 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Decode persistent release keystore
+        env:
+          CASHFLOW_KEYSTORE_BASE64: ${{ secrets.CASHFLOW_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$CASHFLOW_KEYSTORE_BASE64" ]; then
+            echo "$CASHFLOW_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/cashflow-release.jks"
+            echo "CASHFLOW_KEYSTORE_PATH=${{ runner.temp }}/cashflow-release.jks" >> "$GITHUB_ENV"
+            echo "Using persistent release keystore for consistent APK signing."
+          else
+            echo "::warning::CASHFLOW_KEYSTORE_BASE64 secret not set; falling back to runner debug keystore."
+          fi
+
       - name: Build arm64-v8a release APK
+        env:
+          CASHFLOW_KEYSTORE_PASSWORD: ${{ secrets.CASHFLOW_KEYSTORE_PASSWORD }}
+          CASHFLOW_KEY_ALIAS: ${{ secrets.CASHFLOW_KEY_ALIAS }}
+          CASHFLOW_KEY_PASSWORD: ${{ secrets.CASHFLOW_KEY_PASSWORD }}
         run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+
+      - name: Print APK signing certificate fingerprint
+        run: |
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-arm64-v8a-release.apk || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

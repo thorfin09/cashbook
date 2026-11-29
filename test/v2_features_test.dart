@@ -223,46 +223,67 @@ void main() {
     });
   });
 
-  group('AppUpdateService 1-month skip and mandatory enforcement', () {
-    test('allows 30-day skip then locks app until updated', () async {
+  group('AppUpdateService daily skip for 1 month then mandatory enforcement', () {
+    test('allows daily skip during 30 days then locks app until updated', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final service = AppUpdateService(prefs);
 
-      final day0 = DateTime(2026, 11, 1);
+      final day0 = DateTime(2026, 11, 1, 9, 0);
       final initial = await service.recordAvailableUpdate(
-        availableVersion: '2.1.0',
-        currentVersion: '2.0.0',
+        availableVersion: '3.1.0',
+        currentVersion: '3.0.0',
         now: day0,
       );
       expect(initial.status, UpdateEnforcementStatus.optionalNotice);
       expect(initial.daysRemaining, 30);
 
-      final snoozed = await service.snoozeForOneMonth(
-        currentVersion: '2.0.0',
-        now: day0.add(const Duration(days: 2)),
+      // Skipping on Day 2 suppresses for the rest of Day 2
+      final day2Morning = DateTime(2026, 11, 3, 10, 0);
+      final snoozed = await service.snoozeForToday(
+        currentVersion: '3.0.0',
+        now: day2Morning,
       );
       expect(snoozed.status, UpdateEnforcementStatus.snoozed);
       expect(snoozed.isMandatory, isFalse);
 
-      // Day 29 is still snoozed
-      final day29 = service.evaluateState(
-        currentVersion: '2.0.0',
+      // Same day evening is still snoozed
+      final day2Evening = service.evaluateState(
+        currentVersion: '3.0.0',
+        now: DateTime(2026, 11, 3, 21, 0),
+      );
+      expect(day2Evening.status, UpdateEnforcementStatus.snoozed);
+
+      // Next morning (Day 3) pops up again automatically!
+      final day3Morning = service.evaluateState(
+        currentVersion: '3.0.0',
+        now: DateTime(2026, 11, 4, 8, 0),
+      );
+      expect(day3Morning.status, UpdateEnforcementStatus.optionalNotice);
+      expect(day3Morning.daysRemaining, 28);
+
+      // Skipping on Day 29 allows only until Day 30 hard deadline
+      await service.snoozeForToday(
+        currentVersion: '3.0.0',
         now: day0.add(const Duration(days: 29)),
+      );
+      final day29 = service.evaluateState(
+        currentVersion: '3.0.0',
+        now: day0.add(const Duration(days: 29, hours: 6)),
       );
       expect(day29.isMandatory, isFalse);
 
-      // Day 30 becomes mandatory
+      // Day 30 becomes mandatory even without waiting more
       final day30 = service.evaluateState(
-        currentVersion: '2.0.0',
+        currentVersion: '3.0.0',
         now: day0.add(const Duration(days: 30)),
       );
       expect(day30.status, UpdateEnforcementStatus.mandatoryBlocked);
       expect(day30.isMandatory, isTrue);
 
       // Updating app clears the gate
-      await service.clearIfCurrentVersionSatisfies(currentVersion: '2.1.0');
-      final afterUpdate = service.evaluateState(currentVersion: '2.1.0');
+      await service.clearIfCurrentVersionSatisfies(currentVersion: '3.1.0');
+      final afterUpdate = service.evaluateState(currentVersion: '3.1.0');
       expect(afterUpdate.status, UpdateEnforcementStatus.none);
     });
 

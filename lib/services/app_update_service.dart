@@ -64,6 +64,44 @@ class AppUpdateService {
   static const MethodChannel _launcherChannel = MethodChannel(
     'com.cashflow.app/launcher',
   );
+  static const MethodChannel _updaterChannel = MethodChannel(
+    'com.cashflow.app/updater',
+  );
+
+  /// Returns the app cache directory dedicated to downloaded APK updates.
+  static Future<String?> getUpdatesCacheDir() async {
+    try {
+      return await _updaterChannel.invokeMethod<String>('getUpdatesCacheDir');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens Android's "Install unknown apps" permission page for CashFlow.
+  static Future<bool> openInstallPermissionSettings() async {
+    try {
+      final opened = await _updaterChannel.invokeMethod<bool>(
+        'openInstallPermissionSettings',
+      );
+      return opened == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Triggers Android's package installer for a locally downloaded APK file.
+  /// Returns `'launched'`, `'permission_required'`, or `'error:<reason>'`.
+  static Future<String> installDownloadedApk(String path) async {
+    try {
+      final result = await _updaterChannel.invokeMethod<String>(
+        'installApk',
+        {'path': path},
+      );
+      return result ?? 'error:unknown';
+    } catch (e) {
+      return 'error:$e';
+    }
+  }
 
   /// Opens the APK download or GitHub Release page in Android's browser/downloader.
   /// Returns true if launched, or copies the URL to clipboard as a fallback.
@@ -252,8 +290,9 @@ class AppUpdateService {
     return evaluateState(currentVersion: currentVersion, now: reference);
   }
 
-  /// Snoozes the update notice until the end of the 30-day (1 month) grace window.
-  Future<AppUpdateState> snoozeForOneMonth({
+  /// Snoozes the update notice until tomorrow (daily skip during the 30-day window).
+  /// After 30 days from first detection, [evaluateState] ignores snoozes and enforces update.
+  Future<AppUpdateState> snoozeForToday({
     String currentVersion = AppConstants.appVersion,
     DateTime? now,
   }) async {
@@ -266,12 +305,14 @@ class AppUpdateService {
     final hardDeadline = firstSeen.add(
       const Duration(days: AppConstants.updateGraceDays),
     );
-    final snoozeTarget = reference.add(
-      const Duration(days: AppConstants.updateGraceDays),
+    final nextDayMidnight = DateTime(
+      reference.year,
+      reference.month,
+      reference.day + 1,
     );
-    final clamped = snoozeTarget.isAfter(hardDeadline)
+    final clamped = nextDayMidnight.isAfter(hardDeadline)
         ? hardDeadline
-        : snoozeTarget;
+        : nextDayMidnight;
 
     await _prefs.setString(
       AppConstants.prefUpdateSnoozedUntil,
@@ -280,6 +321,13 @@ class AppUpdateService {
 
     return evaluateState(currentVersion: currentVersion, now: reference);
   }
+
+  /// Legacy alias kept for compatibility; delegates to daily snooze within 30 days.
+  Future<AppUpdateState> snoozeForOneMonth({
+    String currentVersion = AppConstants.appVersion,
+    DateTime? now,
+  }) =>
+      snoozeForToday(currentVersion: currentVersion, now: now);
 
   Future<void> clearUpdateNotice() async {
     await _prefs.remove(AppConstants.prefUpdateAvailableVersion);
@@ -362,6 +410,8 @@ final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {
 });
 
 class AppUpdateNotifier extends Notifier<AppUpdateState> {
+  DateTime? _lastNetworkCheck;
+
   @override
   AppUpdateState build() {
     final service = ref.watch(appUpdateServiceProvider);
@@ -369,14 +419,30 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
   }
 
   Future<void> refresh({DateTime? now}) async {
+    _lastNetworkCheck = now ?? DateTime.now();
     final service = ref.read(appUpdateServiceProvider);
     state = await service.checkForUpdates(now: now);
   }
 
-  Future<void> snoozeOneMonth() async {
-    final service = ref.read(appUpdateServiceProvider);
-    state = await service.snoozeForOneMonth();
+  Future<void> checkIfStale({
+    Duration maxAge = const Duration(minutes: 2),
+    DateTime? now,
+  }) async {
+    final reference = now ?? DateTime.now();
+    if (_lastNetworkCheck != null &&
+        reference.difference(_lastNetworkCheck!) < maxAge) {
+      state = ref.read(appUpdateServiceProvider).evaluateState(now: reference);
+      return;
+    }
+    await refresh(now: reference);
   }
+
+  Future<void> snoozeToday() async {
+    final service = ref.read(appUpdateServiceProvider);
+    state = await service.snoozeForToday();
+  }
+
+  Future<void> snoozeOneMonth() => snoozeToday();
 }
 
 final appUpdateStateProvider =

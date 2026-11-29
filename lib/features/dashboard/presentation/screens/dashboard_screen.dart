@@ -144,6 +144,26 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                         ),
                         IconButton(
+                          tooltip: 'Trip Expense Calculator',
+                          onPressed: () {
+                            AppHaptics.selection();
+                            context.push('/trip-calculator');
+                          },
+                          style: IconButton.styleFrom(
+                            backgroundColor: colors.cardSurface,
+                            side: BorderSide(color: colors.cardBorder),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: Icon(
+                            LucideIcons.compass,
+                            size: 18,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
                           tooltip: 'Switch Account',
                           onPressed: () => showAccountSwitcherSheet(context),
                           style: IconButton.styleFrom(

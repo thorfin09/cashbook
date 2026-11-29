@@ -15,6 +15,7 @@ import '../../../../core/utils/haptics.dart';
 import '../../../../models/user_preferences_model.dart';
 import '../../../../services/app_update_service.dart';
 import '../../../../services/csv_export_service.dart';
+import '../../../../services/in_app_update_controller.dart';
 import '../../../../themes/app_colors.dart';
 import '../../../../themes/theme_provider.dart';
 import '../../../../widgets/confirmation_dialog.dart';
@@ -90,7 +91,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final accounts = await ref.read(accountRepositoryProvider).getAll();
       final backupService = ref.read(backupServiceProvider);
 
-      final file = await backupService.writeLocalBackupFile(
+      final result = await backupService.writeBackupToDeviceAndDownloads(
         preferences: prefs,
         categories: categories,
         transactions: transactions,
@@ -99,7 +100,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       await AppHaptics.medium();
       if (!mounted) return;
-      _showBackupSavedDialog(file);
+      _showBackupSavedDialog(
+        result.localFile,
+        downloadsLocation: result.downloadsLocation,
+      );
     } catch (e) {
       _showMessage('Backup failed: $e');
     } finally {
@@ -107,15 +111,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _showBackupSavedDialog(File file) async {
+  Future<void> _showBackupSavedDialog(
+    File file, {
+    String? downloadsLocation,
+  }) async {
     final colors = context.cashFlowColors;
+    final locationNote = downloadsLocation != null && downloadsLocation.isNotEmpty
+        ? 'Saved to $downloadsLocation (and CashFlow internal backups).'
+        : 'Saved locally as ${p.basename(file.path)}. You can also share or save a copy outside the app.';
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Backup Saved'),
-        content: Text(
-          'Saved locally as ${p.basename(file.path)}. You can also share or save a copy outside the app.',
-        ),
+        content: Text(locationNote),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -297,6 +305,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _checkUpdates() async {
+    final downloadState = ref.read(inAppUpdateProvider);
+    final currentUpdate = ref.read(appUpdateStateProvider);
+    if (downloadState.isActive) {
+      ref.read(inAppUpdateProvider.notifier).showProgressModal();
+      await showInAppUpdateProgressDialog(
+        context,
+        updateState: currentUpdate,
+      );
+      return;
+    }
+
     await ref.read(appUpdateStateProvider.notifier).refresh();
     if (!mounted) return;
     final state = ref.read(appUpdateStateProvider);
@@ -308,8 +327,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await showOptionalUpdateDialog(
         context,
         state: state,
-        onSkipOneMonth: () {
-          ref.read(appUpdateStateProvider.notifier).snoozeOneMonth();
+        onSkipToday: () {
+          ref.read(appUpdateStateProvider.notifier).snoozeToday();
         },
       );
     }
@@ -334,6 +353,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const _SectionLabel('Accounts & Ledger'),
             _SettingsGroup(
               children: [
+                _SettingsTile(
+                  icon: LucideIcons.compass,
+                  title: 'Trip Expense Calculator',
+                  subtitle: 'Track trip costs, budgets & split bills',
+                  onTap: () => context.push('/trip-calculator'),
+                ),
+                const Divider(indent: 54),
                 _SettingsTile(
                   icon: LucideIcons.layers,
                   title: 'Manage Accounts',

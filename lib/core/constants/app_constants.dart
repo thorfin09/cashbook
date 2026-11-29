@@ -4,8 +4,8 @@ class AppConstants {
 
   static const String appName = 'CashFlow';
   static const String appTagline = 'Simple, reliable digital cashbook';
-  static const String appVersion = '2.1.0';
-  static const int appBuildNumber = 3;
+  static const String appVersion = '3.0.0';
+  static const int appBuildNumber = 4;
   static const String defaultAccountId = 'acc_default';
   static const String defaultAccountName = 'Personal Cashbook';
   static const String defaultCurrencyCode = 'INR';
@@ -20,6 +20,7 @@ class AppConstants {
   static const String prefCurrencyCode = 'cf_currency_code';
   static const String prefAccountName = 'cf_account_name';
   static const String prefActiveAccountId = 'cf_active_account_id';
+  static const String prefTripCalculatorJson = 'cf_trip_calculator_plans';
 
   // Privacy Policy & App Update Gate preferences
   static const String prefPrivacyAcceptedVersion = 'cf_privacy_accepted_version';

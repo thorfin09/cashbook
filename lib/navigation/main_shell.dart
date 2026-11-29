@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/utils/haptics.dart';
 import '../themes/app_colors.dart';
+import '../widgets/update_gate_screen.dart';
 
 class MainShell extends StatelessWidget {
   const MainShell({
@@ -38,7 +39,12 @@ class MainShell extends StatelessWidget {
     final currentIndex = navigationShell.currentIndex;
 
     return Scaffold(
-      body: navigationShell,
+      body: Column(
+        children: [
+          const HiddenUpdateBanner(),
+          Expanded(child: navigationShell),
+        ],
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: colors.cardSurface,
